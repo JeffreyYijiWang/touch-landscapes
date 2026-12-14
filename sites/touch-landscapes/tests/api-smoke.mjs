@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const base='http://127.0.0.1:5186';
+let r=await fetch(base+'/api/captures');assert.equal(r.status,401);
+r=await fetch(base+'/signin-with-chatgpt?return_to=%2Fatlas.html',{redirect:'manual'});
+const cookie=r.headers.get('set-cookie')?.split(';')[0];assert.ok(cookie,'Local test identity cookie');
+const headers={cookie};r=await fetch(base+'/api/captures',{headers});assert.equal(r.status,200);
+const original=new Blob([fs.readFileSync('../../outputs/demo/cells/0001/rgb.png')],{type:'image/png'});
+const meta={category:'unlabelled',label:'Synthetic API roundtrip test',width:240,height:180,featureVersion:'spatial-gradient-v1',descriptor:Array(128).fill(1/Math.sqrt(128))};
+const form=new FormData();form.set('original',original,'test.png');form.set('preview',original,'preview.png');form.set('metadata',JSON.stringify(meta));
+r=await fetch(base+'/api/captures',{method:'POST',headers,body:form});const uploaded=await r.json();assert.ok([200,201].includes(r.status),JSON.stringify(uploaded));assert.ok(uploaded.id);
+r=await fetch(base+'/api/captures/'+uploaded.id+'/image',{headers});assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/png');assert.equal((await r.arrayBuffer()).byteLength,original.size);
+assert.equal((await fetch(base+'/api/captures/'+uploaded.id+'/image')).status,401);
+r=await fetch(base+'/api/captures',{headers});assert.ok((await r.json()).items.some(i=>i.id===uploaded.id));
+const layout={points:[{id:uploaded.id,x:1,y:2}],grid:[{id:uploaded.id,x:0,y:0}],method:'shufflesnap-0.4.0'};
+r=await fetch(base+'/api/layout',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(layout)});assert.equal(r.status,200);r=await fetch(base+'/api/layout',{headers});assert.deepEqual((await r.json()).grid,layout.grid);
+form.set('metadata',JSON.stringify({...meta,category:'invalid'}));r=await fetch(base+'/api/captures',{method:'POST',headers,body:form});assert.equal(r.status,400);
+console.log('API verified: authentication, D1/R2 upload/read, protected images, layout persistence and invalid input rejection. Test data exists only in the local preview database.');

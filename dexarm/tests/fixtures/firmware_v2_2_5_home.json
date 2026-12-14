@@ -1,0 +1,17 @@
+{
+  "M2005 X30 Y10 Z60 E60": [
+    "Home E Axis 1 Fast start\n",
+    "Home E Axis 1 fast end\n",
+    "Move Away E Axis 1 start\n",
+    "Move Away E Axis 1 end\n",
+    "Home E Axis 2 Slow start\n",
+    "Home E Axis 2 Slow end\n",
+    "Move Away E Axis 2 start\n",
+    "echo:busy: processing\n",
+    "Move Away E Axis 2 end\n",
+    "ok\n"
+  ],
+  "M2006": [
+    "ok\n"
+  ]
+}

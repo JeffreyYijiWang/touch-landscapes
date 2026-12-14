@@ -1,0 +1,53 @@
+name: Offline checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            dexarm/requirements.txt
+      - run: python -m pip install -e ".[dev,touch-library]" -r dexarm/requirements.txt
+      - name: Workstation and synthetic pipeline
+        run: python -m pytest tests -q --tb=short
+      - name: Robot simulator and controller
+        working-directory: dexarm
+        run: python -m unittest discover -s tests -q
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: sites/touch-landscapes/package-lock.json
+      - run: node tests/test_surface_maps.cjs
+      - run: npm ci --ignore-scripts --no-fund --no-audit
+        working-directory: sites/touch-landscapes
+      - run: npm test
+        working-directory: sites/touch-landscapes

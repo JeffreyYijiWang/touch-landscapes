@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wrinkle matrix • Tactile Atlas</title>
+<style>
+:root{color-scheme:dark;font:15px "Segoe UI",system-ui,sans-serif;color:#e9eeee;background:#151b1d}
+*{box-sizing:border-box}body{max-width:1680px;margin:0 auto;padding:24px}h1,h2,p{margin:0}
+h1{font-size:30px;font-weight:600}h2{font-size:18px;font-weight:600}p,small,figcaption{color:#b6c6c7}
+header,nav,.legend,.row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:16px}nav{padding:12px 0;border-block:1px solid #384446}
+select,button{font:inherit;color:inherit}select{background:#263134;border:1px solid #647173;padding:5px 9px}
+a{color:#b9e4ed}label{display:flex;gap:8px;align-items:center}.legend{margin:12px 0 19px;font-size:13px}
+.legend span:before{content:"";display:inline-block;width:17px;margin-right:5px;vertical-align:middle;border-bottom:3px solid #ff8429}
+.legend .rep:before{border-color:#26dbe5}.legend .gap:before{border-bottom:3px dashed #f44ba8}
+main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px}.panel{min-width:0}
+.grid{display:grid;gap:2px;margin-block:10px}.grid button,.hole{border:0;min-width:0;background:#263034;position:relative;overflow:hidden;padding:0}
+.grid button{cursor:pointer}.grid button:focus-visible,.grid button.sel{outline:2px solid white;outline-offset:-2px;z-index:1}
+canvas{display:block;width:100%;height:100%}.large .tile,.large .hole{aspect-ratio:4/3}.axis{color:#a7b9bc;font-size:10px;text-align:center;align-self:center}
+.neighbors{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.neighbors .tile,.neighbors .hole{aspect-ratio:4/3}
+.neighbors .hole{display:grid;place-items:center;text-align:center;font-size:12px;color:#95a4a7}
+.caption{position:absolute;bottom:0;left:0;background:#101719d9;color:white;padding:2px 5px;font-size:11px}
+.details{font-size:13px;line-height:1.5;margin:8px 0}figure{margin:18px 0 0}figure canvas{max-width:640px;height:auto}.files{margin:16px 0;display:flex;gap:14px;flex-wrap:wrap}
+@media(max-width:920px){body{padding:12px}main{grid-template-columns:1fr}}
+</style>
+<header><h1>Wrinkle matrix</h1><p id="counts"></p></header>
+<nav>
+ <label>Image <select id="base"><option value="rgb">GelSight RGB</option><option value="normal">Surface normals</option><option value="depth">Relative depth</option></select></label>
+ <label>Overlay <select id="layer"><option value="model">Wrinkle traces and links</option><option value="rgb-edges">RGB Canny edges</option><option value="normal-edges">Normal Canny edges</option><option value="depth-edges">Depth Canny edges</option><option value="none">Original image</option></select></label>
+ <label><input type="checkbox" id="repeat" checked>Show recurrent lines</label>
+</nav>
+<div class="legend"><span>Observed candidate trace</span><span class="rep">Recurs at the same sensor position</span><span class="gap">Inferred continuation</span></div>
+<main>
+<section class="panel"><h2>Capture grid</h2><div id="grid" class="grid large"></div>
+ <p class="details">Machine X increases upward and Y increases leftward. Select a captured cell to inspect its neighbors.</p>
+ <div class="files"><a id="png">Matrix PNG</a><a href="wrinkle-network.svg">Vector network</a><a href="neighbor-pairs.csv">Neighbor comparisons</a><a href="network.json">Trace coordinates</a></div>
+</section>
+<section class="panel"><div class="row"><h2 id="title"></h2><small id="nearcount"></small></div>
+ <div id="neighbors" class="grid neighbors"></div><p class="details" id="stats"></p>
+ <figure><canvas id="detail" aria-label="Selected cell with current overlay"></canvas><figcaption id="caption"></figcaption></figure>
+ <p class="details" id="groupInfo"></p><button id="clearGroup" hidden>Show all traces</button> <!--comparison-->
+</section>
+</main>
+<script>
+const data=/*DATA*/;
+const byId=new Map(data.cells.map(c=>[c.cell.join(','),c]));
+const byTrace=new Map(data.traces.map(t=>[t.id,t]));
+const traces=new Map(), links=new Map(), pairs=new Map();
+const key=(a,b)=>[a.join(','),b.join(',')].sort().join('|');
+for(const p of data.pairs)pairs.set(key(p.a,p.b),p);
+function append(map,k,v){if(!map.has(k))map.set(k,[]);map.get(k).push(v)}
+for(const t of data.traces)append(traces,t.cell.join(','),t);
+for(const l of data.links)for(const c of new Set([l.cell_a.join(','),l.cell_b.join(',')]))append(links,c,l);
+const el=id=>document.getElementById(id),cache=new Map();
+function image(path){if(!cache.has(path))cache.set(path,new Promise((resolve,reject)=>{
+ const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(new Error(path));i.src=path;
+}));return cache.get(path)}
+let center=data.center.slice(),generation=0,group=null;
+const cross=data.links.filter(l=>l.cell_a.join(',')!==l.cell_b.join(',')).length;
+el('counts').textContent=data.cells.length+' cells · '+data.traces.length+' traces · '+data.links.length+' inferred links ('+cross+' cross-cell)';
+function point(p,c,w,h){return [(p[0]-c.origin_mm[0])*w/data.cell_mm[0],(p[1]-c.origin_mm[1])*h/data.cell_mm[1]]}
+async function render(canvas,c,mode,gen,thumb){
+ const w=thumb?144:data.analysis_wh[0],h=thumb?108:data.analysis_wh[1];canvas.width=w;canvas.height=h;
+ const ctx=canvas.getContext('2d'),prefix='tiles/'+c.tag+'-';
+ const base=el('base').value,showRepeat=el('repeat').checked;
+ try{
+ const layers=[base];if(mode==='model'&&showRepeat)layers.push('repeat');
+ if(mode.endsWith('-edges'))layers.push(mode);
+ const images=await Promise.all(layers.map(l=>image(prefix+l+'.png')));if(gen!==generation)return;
+ for(const i of images)ctx.drawImage(i,0,0,w,h);
+ if(mode!=='model')return;
+ ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#ff8429';ctx.lineWidth=thumb?1.05:1.8;
+ for(const t of traces.get(c.cell.join(','))||[]){
+   ctx.globalAlpha=group===null||group===t.group?1:.15;
+   ctx.beginPath();t.xy_mm.forEach((p,i)=>{const xy=point(p,c,w,h);if(i)ctx.lineTo(...xy);else ctx.moveTo(...xy)});
+   if(t.closed)ctx.closePath();ctx.stroke();
+ }
+ ctx.strokeStyle='#f44ba8';ctx.lineWidth=thumb?1.4:2.9;ctx.setLineDash(thumb?[1.5,1]:[3,2]);
+ for(const l of links.get(c.cell.join(','))||[]){
+   ctx.globalAlpha=group===null||group===byTrace.get(l.a).group?1:.15;
+   const [a,b]=l.xy_mm;ctx.beginPath();ctx.moveTo(...point(a,c,w,h));ctx.lineTo(...point(b,c,w,h));ctx.stroke();
+ }
+ }catch(err){el('stats').textContent='Could not load '+err.message}
+}
+function tile(c,grid,isNeighbor,gen){
+ const button=document.createElement('button');button.className='tile';const id=c.cell.join(',');
+ button.setAttribute('aria-label','Select cell '+id);
+ const sel=id===center.join(',');if(sel)button.classList.add('sel');
+ let label='('+id+')';
+ if(isNeighbor&&!sel){
+   const pair=pairs.get(key(center,c.cell));if(pair){
+    const count=pair.a.join(',')===center.join(',')?pair.recurrent_a_px:pair.recurrent_b_px;
+    button.title='RGB / normal / depth inliers: '+['rgb','normal','depth'].map(k=>pair.inliers[k]||0).join(' / ')+
+     ' · '+count+' recurring center pixels · '+pair.links+' links'+
+     (pair.closest_endpoint_gap_mm==null?' · No open endpoints to compare':
+      ' · Closest endpoints '+pair.closest_endpoint_gap_mm.toFixed(2)+' mm apart (limit '+data.cross_cell_gap_mm+' mm)');
+    label+=' · '+pair.links+' links';
+   }
+ }else button.title='Cell '+id;
+ const cv=document.createElement('canvas');button.append(cv);if(isNeighbor){const cap=document.createElement('span');cap.className='caption';cap.textContent=sel?label+' · center':label;button.append(cap)}
+ button.onclick=()=>{center=c.cell.slice();refresh()};grid.append(button);render(cv,c,el('layer').value,gen,!isNeighbor);
+}
+function box(grid,text,cls){const box=document.createElement('div');box.className=cls;box.textContent=text;grid.append(box)}
+function refresh(){
+ const gen=++generation,grid=el('grid'),near=el('neighbors'),[nx,ny]=data.grid,c=byId.get(center.join(','));
+ grid.replaceChildren();near.replaceChildren();grid.style.gridTemplateColumns='27px repeat('+ny+', minmax(0,1fr))';
+ box(grid,'','axis');for(let y=ny-1;y>=0;y--)box(grid,'Y'+y,'axis');
+ for(let x=nx-1;x>=0;x--){box(grid,'X'+x,'axis');for(let y=ny-1;y>=0;y--){const t=byId.get([x,y].join(','));if(t)tile(t,grid,false,gen);else box(grid,'','hole')}}
+ el('title').textContent='3 × 3 around ('+center.join(', ')+')';el('nearcount').textContent=c.neighbors+' captured neighbors';
+ for(let dx=1;dx>=-1;dx--)for(let dy=1;dy>=-1;dy--){
+   const x=center[0]+dx,y=center[1]+dy,t=byId.get([x,y].join(','));
+   if(t)tile(t,near,true,gen);else box(near,(x<0||x>=nx||y<0||y>=ny)?'Outside grid':'('+x+','+y+') · No capture','hole');
+ }
+ const t=traces.get(center.join(','))||[],l=links.get(center.join(','))||[];
+ el('stats').textContent=t.length+' candidate traces · '+c.recurring_px+' recurrent pixels · '+l.length+' inferred links touching this cell';
+ el('caption').textContent='Cell ('+center.join(', ')+') · '+(c.paired_blank?'Matched untouched reference':'RGB without a matched reference');
+ el('png').href='matrix-'+el('base').value+'.png';
+ render(el('detail'),c,el('layer').value,gen,false);el('repeat').disabled=el('layer').value!=='model';
+ const members=group===null?[]:data.traces.filter(t=>t.group===group);
+ el('groupInfo').textContent=el('layer').value!=='model'?'':group===null?'Click an orange line in the enlarged cell to follow its connected traces.':
+   'Group '+group+' · '+members.length+' traces · cells '+[...new Set(members.map(t=>'('+t.cell.join(', ')+')'))].join(', ');
+ el('clearGroup').hidden=group===null||el('layer').value!=='model';
+ const cmp=el('cnnComparison');if(cmp)cmp.href=cmp.dataset.page+(group===null?'':'#group='+group);
+}
+el('clearGroup').onclick=()=>{group=null;refresh()};
+el('detail').onclick=event=>{
+ if(el('layer').value!=='model')return;
+ const c=byId.get(center.join(',')),rect=event.target.getBoundingClientRect();
+ const x=event.clientX-rect.left,y=event.clientY-rect.top;
+ let best=9,next=null;
+ for(const t of traces.get(center.join(','))||[]){
+   const pts=t.xy_mm.map(p=>point(p,c,rect.width,rect.height));if(t.closed)pts.push(pts[0]);
+   for(let i=1;i<pts.length;i++){
+     const [ax,ay]=pts[i-1],dx=pts[i][0]-ax,dy=pts[i][1]-ay;
+     const u=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1)));
+     const distance=Math.hypot(x-ax-u*dx,y-ay-u*dy);
+     if(distance<best){best=distance;next=t.group}
+   }
+ }
+ group=next;refresh();
+};
+for(const name of ['base','layer','repeat'])el(name).onchange=refresh;
+refresh();
+</script></html>

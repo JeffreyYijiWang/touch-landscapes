@@ -1,0 +1,138 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Cell overlap inspector</title>
+<style>
+*{box-sizing:border-box}body{background:#161719;color:#e7e8eb;font:15px "Segoe UI",sans-serif;margin:0}header,main{padding:18px 24px}header{border-bottom:1px solid #555}h1{font-size:26px;margin:0 0 12px}h2{font-size:19px;margin:0 0 10px}p{line-height:1.5}button,select,input{accent-color:#8bccf2}button,select{background:#303338;color:#fff;border:1px solid #888;padding:7px;border-radius:3px}label{display:inline-flex;align-items:center;gap:8px;margin:5px 14px 5px 0}canvas{width:100%;background:#25272b;border:1px solid #555;touch-action:none}section{padding:18px;border:1px solid #555;margin-bottom:16px}.columns{display:grid;grid-template-columns:1fr 1fr;gap:16px}#scene{height:610px}#pair{height:610px}#status,#metrics{min-height:66px;white-space:pre-line}small{color:#bac4ce}a{color:#a9d9ff}#plan{height:210px}table{border-collapse:collapse}td,th{padding:7px;text-align:left;border-bottom:1px solid #555}@media(max-width:1050px){.columns{grid-template-columns:1fr}}
+</style>
+<header><h1>Cell overlap inspector</h1>
+<label>View <select id="modality"><option value="rgb">GelSight RGB</option><option value="normal">Normals</option><option value="depth">Depth</option><option value="wrinkles">Wrinkle skeleton</option><option value="gabor">Gabor response</option><option value="residual_rgb">RGB minus collection median</option><option value="residual_normal">Normals minus collection median</option><option value="hessian">Hessian valleys</option><option value="canny">Canny baseline</option><option value="silva">da Silva baseline</option></select></label>
+<label>Opacity <input id="opacity" type="range" min="5" max="100" value="60"></label>
+<label><input id="features" type="checkbox" checked> Matched feature points</label>
+<button id="save">Save pair image</button><button id="saveGraph">Save graph image</button><span id="totals"></span></header>
+<main><div class="columns"><section><h2>All cells and their neighbors</h2>
+<label>Placement <select id="placement"><option value="pose">Supported transforms</option><option value="nominal">Machine XY</option><option value="proposal">Candidate assembly — exploratory</option></select></label>
+<button id="animateGraph">Animate alignment · 1.5 s</button><label>Alignment <input id="graphBlend" type="range" min="0" max="100" value="100"></label><button id="fit">Fit all cells</button><label><input id="forestOnly" type="checkbox"> Forest links only</label><label><input id="showUnmatched" type="checkbox"> Unmatched pairs</label><label>Feature track <select id="track"><option value="">None</option></select></label><p id="status"></p><canvas id="scene"></canvas>
+<small>Scroll to zoom. Drag to pan. Click a cell to list its neighbors. Green lines are supported matches, amber lines are candidates, gray lines have no match.</small>
+</section><section><h2>Inspect one neighboring pair</h2>
+<label>Pair <select id="pairSelect"></select></label>
+<label>Alignment <select id="pairMode"><option value="feature">Feature fit</option><option value="machine">Machine XY</option></select></label>
+<button id="animatePair">Replay slide · 1.5 s</button><label>Alignment <input id="pairBlend" type="range" min="0" max="100" value="100"></label><p id="metrics"></p><canvas id="pair"></canvas><small>Cyan points belong to A and orange points belong to B. Lines show their residual separation. The yellow polygon marks shared image area. Overlap is intersection area divided by the stated image area. It is separate from match confidence.</small>
+</section></div>
+<section><h2>Coverage target — 90% of cells linked by overlap</h2>
+<p id="coverage"></p><canvas id="plan"></canvas>
+<p id="unlinked"></p><p>Graph coverage = unique cells with one or more overlapping feature links ÷ all captured cells × 100. Image-area overlap is reported separately for each pair. A provisional link contributes only to candidate coverage.</p>
+</section>
+<section><h2>Reading the evidence</h2>
+<p>Transforms fit rotation and translation from reciprocal SIFT matches with RANSAC. The supported view requires agreeing image channels, changed features against a paired blank in both captures, nearby wrinkle skeletons, and compatibility with machine XY. Candidate assembly displays provisional transforms for inspection. All image channels originate from the same GelSight exposure.</p>
+<p>The additional search subtracts a per-pixel collection median from RGB and normal shading, then tests neighbors within two grid steps. This estimated background can also suppress repeated skin features. Its fits remain provisional.</p><p>Gabor and Hessian responses emphasize elongated features. The Canny and da Silva views are optical baselines. Face-image methods require validation on tactile images. Persistent gel marks and fingerprints can also match.</p>
+<p><a href="report.json">Complete feature coordinates and transforms</a> · <a href="research-notes.html">Research methods and limitations</a> · <a href="pipeline.svg">Pipeline diagram</a></p></section></main>
+<script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id), cache=new Map();
+const [W,H]=data.size;
+if(data.available_modalities){$('placement').options[0].text='RGB candidate assembly';$('placement').querySelector('option[value="proposal"]').remove();$('placement').value='nominal';$('modality').replaceChildren();for(const [key,label] of Object.entries(data.available_modalities))$('modality').add(new Option(label,key));$('modality').value='enhanced';
+document.querySelector('section:last-of-type').innerHTML='<h2>RGB feature experiment</h2><p>All matches use enhanced RGB or Canny features. Depth values are excluded. Candidate coverage measures image correspondences. Stationary camera patterns can create false links. Use the native RGB Feature Lab to change thresholds and run again.</p><p><a href="report.json">Settings and correspondence data</a> · <a href="panorama-preview.png">Exploratory panorama</a></p>';
+}
+if(data.connectivity){const g=data.connectivity;document.querySelector('section:last-of-type').innerHTML='<h2>Wrinkle ensemble · candidate forest</h2><p>'+g.component_count+' connected components; sizes '+g.components.map(c=>c.length).join(', ')+'. '+g.candidate_edges+' nonstationary candidate links. Target: at most 3 components ('+(g.target_met?'met':'not met')+'). Isolated cells count as components.</p><p>Six optical feature fields use RootSIFT and reciprocal matches with rigid RANSAC. Stationary correspondences can be excluded before fitting. No metric depth is used. Related image filters are not independent evidence; all matches remain provisional.</p><p>Candidate assembly uses a maximum-evidence spanning forest. Cycle residuals are recorded in the report; a tree alone cannot verify alignment. <a href="wrinkle-graph.png">Thumbnail forest diagram</a> · <a href="report.json">Correspondences, components and cycle audit</a> · <a href="panorama-preview.png">Exploratory assembly</a></p>';}
+let active=0,selectedCell=null,pan={x:0,y:0,s:1},drag=null;
+function product(a,b){return a.map(row=>b[0].map((_,j)=>row.reduce((s,v,k)=>s+v*b[k][j],0)))}
+function inverse(m){const a=m[0][0],b=m[0][1],c=m[1][0],d=m[1][1],x=m[0][2],y=m[1][2],v=a*d-b*c;return [[d/v,-b/v,(b*y-d*x)/v],[-c/v,a/v,(c*x-a*y)/v],[0,0,1]]}
+function point(m,p){return [m[0][0]*p[0]+m[0][1]*p[1]+m[0][2],m[1][0]*p[0]+m[1][1]*p[1]+m[1][2]]}
+const corners=[[0,0],[W,0],[W,H],[0,H]];
+function picture(i){const channel=$('modality').value;const path=i+'-'+channel+'.'+(data.modality_extensions?.[channel]||'png');if(!cache.has(path)){const im=new Image();im.onload=render;im.src=path;cache.set(path,im)}return cache.get(path)}
+function setup(id){const c=$(id),r=c.getBoundingClientRect();c.width=Math.round(r.width*devicePixelRatio);c.height=Math.round(r.height*devicePixelRatio);const ctx=c.getContext('2d');ctx.scale(devicePixelRatio,devicePixelRatio);return [ctx,r.width,r.height]}
+function apply(ctx,m){ctx.transform(m[0][0],m[1][0],m[0][1],m[1][1],m[0][2],m[1][2])}
+function tile(ctx,i,m,scale){ctx.save();apply(ctx,m);ctx.globalAlpha=+$('opacity').value/100;const im=picture(i);if(im.complete&&im.naturalWidth)ctx.drawImage(im,0,0,W,H);ctx.globalAlpha=1;ctx.strokeStyle=i===selectedCell?'#fff':'#aaa';ctx.lineWidth=1.4/scale;ctx.strokeRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font=(13/scale)+'px sans-serif';ctx.fillText(data.tiles[i].cell.join(','),8/scale,18/scale);ctx.restore()}
+function proposal(){const poses=new Map();const edges=data.pairs.filter(p=>p.matrix).sort((a,b)=>b.best.support.length-a.best.support.length||b.best.inliers-a.best.inliers);for(let root=0;root<data.tiles.length;root++){if(poses.has(root))continue;poses.set(root,data.tiles[root].nominal);let changed=true;while(changed){changed=false;for(const e of edges){if(poses.has(e.a)===poses.has(e.b))continue;if(poses.has(e.a))poses.set(e.b,product(poses.get(e.a),e.matrix));else poses.set(e.a,product(poses.get(e.b),inverse(e.matrix)));changed=true}}}return data.tiles.map((_,i)=>poses.get(i))}
+const proposed=proposal();
+function targetPoses(){return $('placement').value==='proposal'?proposed:data.tiles.map(t=>t[$('placement').value])}
+
+// Interpolate translation and shortest-angle rotation, preserving rigid geometry.
+function rigidLerp(a,b,t){
+ const aa=Math.atan2(a[1][0],a[0][0]),bb=Math.atan2(b[1][0],b[0][0]);
+ const angle=aa+Math.atan2(Math.sin(bb-aa),Math.cos(bb-aa))*t,c=Math.cos(angle),s=Math.sin(angle);
+ return [[c,-s,a[0][2]+(b[0][2]-a[0][2])*t],[s,c,a[1][2]+(b[1][2]-a[1][2])*t],[0,0,1]];
+}
+function clippedOverlap(m){
+ let polygon=corners.map(p=>point(m,p));
+ for(const [axis,limit,sign] of [[0,0,1],[0,W,-1],[1,0,1],[1,H,-1]]){
+   const output=[]; if(!polygon.length)break;
+   for(let i=0;i<polygon.length;i++){
+    const a=polygon[i],b=polygon[(i+1)%polygon.length],ia=sign*(a[axis]-limit)>=0,ib=sign*(b[axis]-limit)>=0;
+    if(ia)output.push(a);
+    if(ia!==ib){const t=(limit-a[axis])/(b[axis]-a[axis]);output.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]);}
+   }polygon=output;
+ }
+ const area=Math.abs(polygon.reduce((s,a,i)=>{const b=polygon[(i+1)%polygon.length];return s+a[0]*b[1]-b[0]*a[1]},0))/2;
+ return {polygon,a_percent:100*area/(W*H),b_percent:100*area/(W*H),iou_percent:100*area/(2*W*H-area)};
+}
+let graphProgress=1,pairProgress=1,animations={},frame=0;
+function poses(){return targetPoses().map((m,i)=>rigidLerp(data.tiles[i].nominal,m,graphProgress))}
+function tickAnimation(now){
+ frame=0;
+ for(const [kind,start] of Object.entries(animations)){
+  const t=Math.min(1,(now-start)/1500),v=t*t*(3-2*t);
+  if(kind==='graph')graphProgress=v;else pairProgress=v;
+  $(kind+'Blend').value=Math.round(v*100);if(t===1)delete animations[kind];
+ }
+ render();if(Object.keys(animations).length)frame=requestAnimationFrame(tickAnimation);
+}
+function animate(kind){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){if(kind==='graph')graphProgress=1;else pairProgress=1;$(kind+'Blend').value=100;render();return;}
+ if(kind==='graph')graphProgress=0;else pairProgress=0;
+ animations[kind]=performance.now();if(!frame)frame=requestAnimationFrame(tickAnimation);
+}
+
+function fit(){const ps=[...data.tiles.map(t=>t.nominal),...targetPoses()].flatMap(m=>corners.map(p=>point(m,p)));const xs=ps.map(p=>p[0]),ys=ps.map(p=>p[1]),r=$('scene').getBoundingClientRect();pan.s=Math.min((r.width-40)/(Math.max(...xs)-Math.min(...xs)),(r.height-40)/(Math.max(...ys)-Math.min(...ys)));pan.x=20-Math.min(...xs)*pan.s;pan.y=20-Math.min(...ys)*pan.s;render()}
+function trackDetails(){const id=$('track').value;return id===''?null:(data.tracks||[])[+id]}
+function drawScene(){const [ctx]=setup('scene'),ms=poses();ctx.translate(pan.x,pan.y);ctx.scale(pan.s,pan.s);data.tiles.forEach((_,i)=>tile(ctx,i,ms[i],pan.s));
+for(const e of data.pairs){if($('forestOnly').checked&&!e.forest_edge)continue;if(!$('showUnmatched').checked&&e.status==='no match')continue;const a=point(ms[e.a],[W/2,H/2]),b=point(ms[e.b],[W/2,H/2]);ctx.strokeStyle=e.status==='supported'?'#64e6a3':e.status==='candidate'?'#ffc168':'#777';ctx.lineWidth=(e===data.pairs[active]?3:1)/pan.s;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}
+const tracked=trackDetails();
+if($('features').checked){
+ const e=data.pairs[active];
+ if(e?.best){for(const side of ['a','b']){ctx.fillStyle=side==='a'?'#4eeeff':'#ffad59';for(const p of e.best['points_'+side]){const q=point(ms[e[side]],p);ctx.beginPath();ctx.arc(...q,3/pan.s,0,Math.PI*2);ctx.fill()}}}
+ if(tracked){const points=[{tile:tracked.center,point:tracked.point},...tracked.neighbors];ctx.strokeStyle='#ff65df';ctx.lineWidth=3/pan.s;for(const p of points){const q=point(ms[p.tile],p.point);ctx.beginPath();ctx.arc(...q,10/pan.s,0,Math.PI*2);ctx.stroke()}}
+}
+$('status').textContent=(($('placement').value==='proposal'||(!!data.available_modalities&&$('placement').value==='pose'))?'Exploratory assembly uses candidate links. Unmatched cells retain their XY placement.':(!!data.available_modalities?'Machine XY placement. Select RGB candidate assembly to inspect image-based placements.':'Supported placement retains machine XY for cells without accepted links.'))+(selectedCell===null?'':'\nSelected cell '+data.tiles[selectedCell].cell.join(','))+
+(tracked?'\n'+tracked.status+' feature track across '+(tracked.neighbors.length+1)+' cells'+(tracked.sensor_fixed_warning?' · Similar camera coordinates suggest a persistent gel mark.':' · Inspect the magenta circles.'):'')}
+function showPairs(cell=null){const select=$('pairSelect');select.replaceChildren();const ids=data.pairs.map((p,i)=>[p,i]).filter(([p])=>cell===null||p.a===cell||p.b===cell);ids.sort(([a],[b])=>(b.best?.support.length||0)-(a.best?.support.length||0)||(b.best?.inliers||0)-(a.best?.inliers||0));for(const [p,i] of ids)select.add(new Option(data.tiles[p.a].cell+' ↔ '+data.tiles[p.b].cell+' · '+p.status,i));if(ids.length)active=ids[0][1];select.value=active;animate('pair');render()}
+function drawPair(){const [ctx,cw,ch]=setup('pair'),e=data.pairs[active];if(!e)return;const nominal=product(inverse(data.tiles[e.a].nominal),data.tiles[e.b].nominal),target=$('pairMode').value==='feature'&&e.matrix?e.matrix:nominal,m=rigidLerp(nominal,target,pairProgress);
+const all=[...corners,...corners.map(p=>point(nominal,p)),...corners.map(p=>point(target,p))],xs=all.map(p=>p[0]),ys=all.map(p=>p[1]),minx=Math.min(...xs),miny=Math.min(...ys),s=Math.min((cw-40)/(Math.max(...xs)-minx),(ch-40)/(Math.max(...ys)-miny));ctx.translate(20-minx*s,20-miny*s);ctx.scale(s,s);tile(ctx,e.a,[[1,0,0],[0,1,0],[0,0,1]],s);tile(ctx,e.b,m,s);
+const ov=clippedOverlap(m);
+if(ov.polygon.length){ctx.beginPath();ov.polygon.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle='#ffdf4133';ctx.fill();ctx.strokeStyle='#ffdf41';ctx.lineWidth=2/s;ctx.stroke()}
+if($('features').checked&&e.best){e.best.points_a.forEach((p,i)=>{const q=point(m,e.best.points_b[i]);ctx.strokeStyle='#fff';ctx.lineWidth=1/s;ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(...q);ctx.stroke();for(const [pt,color] of [[p,'#4eeeff'],[q,'#ffad59']]){ctx.fillStyle=color;ctx.beginPath();ctx.arc(...pt,3/s,0,Math.PI*2);ctx.fill()}})}
+$('metrics').textContent='Area overlap A '+ov.a_percent.toFixed(1)+'% · B '+ov.b_percent.toFixed(1)+'% · IoU '+ov.iou_percent.toFixed(1)+'%'+
+(e.best?'\n'+e.status+' · '+e.best.inliers+' inliers · '+e.rotation_deg.toFixed(2)+'° · '+e.best.support.join(', ')+(e.reference?'\n'+e.reference:'')+(e.skeleton?'\nWrinkle proximity '+e.skeleton.percent.toFixed(1)+'% within 0.10 mm':'')+' · Machine discrepancy '+e.prior_error_mm.toFixed(2)+' mm'+(e.sensor_fixed_warning?' · Possible stationary gel pattern':'')+(e.global_residual_px!==undefined?' · Assembly residual '+e.global_residual_px.toFixed(1)+' px':'')+(e.cycle_warning?' · CYCLE CONFLICT':''):'\nNo feature transform. Showing machine placement.')}
+function coverage(){
+const supported=new Set(),candidate=new Set();
+for(const e of data.pairs){if((e.overlap?.a_percent||0)<=0)continue;candidate.add(e.a);candidate.add(e.b);if(e.status==='supported'){supported.add(e.a);supported.add(e.b)}}
+const n=data.tiles.length,target=Math.ceil(.9*n);
+$('coverage').textContent='Target '+target+' / '+n+' cells. Supported '+supported.size+' / '+n+' ('+(100*supported.size/n).toFixed(1)+'%). Including candidates '+candidate.size+' / '+n+' ('+(100*candidate.size/n).toFixed(1)+'%).';
+const missing=data.tiles.map((t,i)=>candidate.has(i)?null:t.cell.join(',')).filter(Boolean);
+$('unlinked').textContent=missing.length?'Cells without an overlapping feature link: '+missing.join(' · '):'Every cell has at least one provisional or supported overlapping link.';
+const width=$('plan').getBoundingClientRect().width,cols=Math.max(1,Math.floor((width-40)/55));
+$('plan').style.height=(Math.ceil(n/cols)*40+35)+'px';
+const [ctx,w,h]=setup('plan');
+data.tiles.forEach((t,i)=>{const x=20+(i%cols)*55,y=20+Math.floor(i/cols)*40;ctx.fillStyle=supported.has(i)?'#64e6a3':candidate.has(i)?'#ffc168':'#666';ctx.fillRect(x,y,46,27);ctx.fillStyle='#101214';ctx.font='12px sans-serif';ctx.fillText(t.cell.join(','),x+3,y+18)});
+}
+function render(){drawScene();drawPair()}
+for(const [i,t] of (data.tracks||[]).entries())$('track').add(new Option(data.tiles[t.center].cell+' · '+(t.neighbors.length+1)+' cells · '+t.status+(t.sensor_fixed_warning?' · sensor mark?':''),i));
+$('track').onchange=()=>{const t=trackDetails();if(t){selectedCell=t.center;showPairs(t.center);active=t.neighbors[0].edge;$('pairSelect').value=active}render()};
+$('pairSelect').onchange=()=>{active=+$('pairSelect').value;animate('pair');render()};
+for(const id of ['modality','opacity','features','forestOnly','showUnmatched'])$(id).oninput=render;
+$('placement').onchange=()=>{fit();animate('graph')};$('fit').onclick=()=>{selectedCell=null;showPairs();fit()};
+$('animateGraph').onclick=()=>{if($('placement').value==='nominal'||!data.pairs.some(p=>p.status==='supported')){$('placement').value=data.available_modalities?'pose':'proposal';fit()}animate('graph')};
+$('animatePair').onclick=()=>animate('pair');
+$('pairMode').onchange=()=>animate('pair');
+for(const kind of ['graph','pair'])$(kind+'Blend').oninput=e=>{delete animations[kind];if(kind==='graph')graphProgress=+e.target.value/100;else pairProgress=+e.target.value/100;render()};
+$('saveGraph').onclick=()=>{const a=document.createElement('a');a.href=$('scene').toDataURL();a.download='cell-overlap-graph.png';a.click()};
+$('save').onclick=()=>{const a=document.createElement('a');a.href=$('pair').toDataURL();a.download='feature-overlap.png';a.click()};
+$('scene').onwheel=e=>{e.preventDefault();const r=e.currentTarget.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,f=Math.exp(-e.deltaY*.001);pan.x=x-(x-pan.x)*f;pan.y=y-(y-pan.y)*f;pan.s*=f;render()};
+$('scene').onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,px:pan.x,py:pan.y};e.currentTarget.setPointerCapture(e.pointerId)};
+$('scene').onpointermove=e=>{if(drag){pan.x=drag.px+e.clientX-drag.x;pan.y=drag.py+e.clientY-drag.y;render()}};
+$('scene').onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4){const r=e.currentTarget.getBoundingClientRect(),p=[(e.clientX-r.left-pan.x)/pan.s,(e.clientY-r.top-pan.y)/pan.s];let best=null;poses().forEach((m,i)=>{const q=point(inverse(m),p);if(q[0]>=0&&q[0]<=W&&q[1]>=0&&q[1]<=H)best=i});selectedCell=best;showPairs(best)}drag=null};
+$('totals').textContent=data.tiles.length+' cells · '+data.pairs.length+' pairs · '+data.pairs.filter(p=>p.status==='supported').length+(!!data.available_modalities?' independently verified':' supported');
+window.onresize=()=>{fit();coverage()};showPairs();fit();coverage();
+const query=new URLSearchParams(location.search);
+if(query.get('placement')==='proposal'){$('placement').value='proposal';fit()}
+if(query.has('track')&&(data.tracks||[])[+query.get('track')]){$('track').value=query.get('track');$('track').onchange()}
+
+</script></html>

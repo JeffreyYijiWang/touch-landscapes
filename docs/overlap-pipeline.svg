@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="850" viewBox="0 0 1100 850">
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6" fill="black"/></marker></defs>
+<rect width="1100" height="850" fill="white"/>
+<g font-family="Arial,sans-serif" text-anchor="middle" fill="black">
+<text x="550" y="44" font-size="29" font-weight="bold">Cell overlap and wrinkle correspondence</text>
+<g stroke="black" fill="white" stroke-width="2">
+<rect x="60" y="85" width="420" height="110" rx="12"/><rect x="620" y="85" width="420" height="110" rx="12"/>
+<rect x="250" y="247" width="600" height="100" rx="12"/>
+<rect x="250" y="395" width="600" height="100" rx="12"/>
+<rect x="60" y="545" width="420" height="120" rx="12"/><rect x="620" y="545" width="420" height="120" rx="12"/>
+<rect x="250" y="718" width="600" height="85" rx="12"/></g>
+<g font-size="22" font-weight="bold"><text x="270" y="119">Set the graph coverage target</text><text x="830" y="119">Load existing neighboring cells</text><text x="550" y="281">Extract candidate features</text><text x="550" y="429">Estimate rotation and translation</text><text x="270" y="580">Measure shared image area</text><text x="830" y="580">Check wrinkle correspondence</text><text x="550" y="753">Inspect the assembly and evidence</text></g>
+<g font-size="18"><text x="270" y="151">90% of cells linked to at least one other cell</text><text x="270" y="177">Count each linked cell once</text><text x="830" y="151">RGB + normals + depth + paired blank</text><text x="830" y="177">Recorded XY supplies a placement prior</text><text x="550" y="316">Optical contrast · Gabor · Hessian · Canny</text><text x="550" y="464">Reciprocal matches → RANSAC → rigid fit</text><text x="270" y="613">Overlap % = intersection ÷ image area × 100</text><text x="270" y="641">Calculate A, B and intersection-over-union</text><text x="830" y="613">Channel agreement + skeleton proximity</text><text x="830" y="641">Record residuals, sensor texture and uncertainty</text><text x="550" y="783">Transformed images · matched points · % of linked cells</text></g>
+</g><g stroke="black" stroke-width="2" fill="none" marker-end="url(#arrow)">
+<path d="M270 195 V220 H550 V247"/><path d="M830 195 V220 H550 V247"/>
+<path d="M550 347 V395"/><path d="M550 495 V520 H270 V545"/><path d="M550 495 V520 H830 V545"/>
+<path d="M270 665 V692 H550 V718"/><path d="M830 665 V692 H550 V718"/></g></svg>

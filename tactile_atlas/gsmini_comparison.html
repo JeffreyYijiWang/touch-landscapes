@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GS Mini wrinkle comparison</title>
+<style>
+:root{color-scheme:dark;background:#151b1d;color:#e8eeee;font:16px "Segoe UI",system-ui,sans-serif}
+body{max-width:1140px;margin:auto;padding:24px}h1{font-size:clamp(24px,4vw,36px);margin:12px 0 3px;font-weight:600}
+p{color:#bccacb;line-height:1.5;margin:6px 0 14px}a{color:#b9e4ed}nav,footer,.navrow{display:flex;gap:12px 18px;align-items:center;flex-wrap:wrap}
+nav{border-block:1px solid #465052;padding:14px 0}button,select,input{color:inherit;background:#263033;font:inherit;border:1px solid #778181;border-radius:4px;padding:5px 9px}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:default}input{width:6em}label{display:inline-flex;align-items:center;gap:7px}
+figure{margin:16px 0 8px}img{display:block;width:100%;max-width:1000px;height:auto}footer{margin:12px 0}#position{color:#ced4d5}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #ffae65}
+</style>
+<a href="../index.html">← Capture matrix</a>
+<h1>GS Mini wrinkle comparison</h1><p id="totals"></p>
+<nav aria-label="Choose a trace">
+ <label>Cell <select id="cell"></select></label>
+ <label>Connected group <select id="group"></select></label>
+ <form id="jump"><label>Trace ID <input type="number" min="1" required id="trace"></label> <button>Find</button></form>
+</nav>
+<figure><img id="pair" alt="Aligned GelSight RGB trace and TouchNet relative height"></figure>
+<div class="navrow"><button id="prev">Previous trace</button><span id="position" aria-live="polite"></span><button id="next">Next trace</button></div>
+<footer><a id="png">Open paired PNG</a><a href="per-trace.csv">All trace measurements (CSV)</a></footer>
+<p>White rings mark corresponding locations in both crops. Green shows valleys retained by the contact and shape filters on the CNN height. The percentage measures the length of the orange trace near those valleys. Both branches use the same GelSight exposure.</p>
+<p id="scale"></p>
+<script>
+const data=/*DATA*/;
+const el=id=>document.getElementById(id), all=data.traces;
+const key=t=>t.x+','+t.y;
+const unique=rows=>[...new Set(rows)];
+let matches=[],index=0;
+function opts(node,first,vals){node.replaceChildren(new Option(first,''));for(const v of vals)node.add(new Option(v,v))}
+function cellRows(){return all.filter(t=>!el('cell').value||key(t)===el('cell').value)}
+function groups(){opts(el('group'),'All groups',unique(cellRows().map(t=>t.group)).sort((a,b)=>a-b))}
+function show(){
+ const t=matches[index];el('prev').disabled=!t||index===0;el('next').disabled=!t||index===matches.length-1;
+ el('pair').hidden=el('png').hidden=!t;
+ if(!t){el('position').textContent='No native candidate traces in this selection.';return}
+ const url='pairs/trace-'+t.trace+'.png';el('pair').src=url;el('png').href=url;
+ el('pair').alt='Trace '+t.trace+', group '+t.group+', cell '+key(t)+'. GelSight trace and GS Mini height at the same location.';
+ el('trace').value=t.trace;el('position').textContent=(index+1)+' of '+matches.length+' in selection · trace '+t.trace+' · group '+t.group;
+}
+function select(id){matches=cellRows().filter(t=>!el('group').value||t.group===Number(el('group').value));index=Math.max(0,matches.findIndex(t=>t.trace===id));show()}
+opts(el('cell'),'All cells',unique(all.map(key)));groups();
+const hash=new URLSearchParams(location.hash.slice(1)),g=hash.get('group');
+if(g&&Array.from(el('group').options).some(o=>o.value===g))el('group').value=g;
+el('totals').textContent=all.length+' native candidate traces · '+unique(all.map(t=>t.group)).length+' connected groups · '+data.cell_count+' captured cells';
+el('scale').textContent='The CNN runs at 320 × 240. Its height colors use one relative scale across the scan. The display clips above '+data.color_max.toPrecision(3)+'. The distance tolerance is '+data.tolerance_mm.toFixed(2)+' mm.';
+el('cell').onchange=()=>{groups();select()};el('group').onchange=()=>select();
+el('prev').onclick=()=>{if(index>0){index--;show()}};el('next').onclick=()=>{if(index+1<matches.length){index++;show()}};
+el('trace').oninput=()=>el('trace').setCustomValidity('');
+el('jump').onsubmit=e=>{e.preventDefault();const id=Number(el('trace').value);
+ if(!all.some(t=>t.trace===id)){el('trace').setCustomValidity('Choose a trace ID present in this scan.');el('trace').reportValidity();return}
+ el('cell').value='';groups();select(id)};
+select(Number(hash.get('trace')));
+</script></html>
