@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="438" viewBox="0 0 1280 438" role="img" aria-labelledby="title desc">
+  <title id="title">From a taught pose to a pair of GelSight images</title>
+  <desc id="desc">DexArm on a horizontal rail, with zero at the right. The sensor touches a folded surface. In the reference the gel is flat. In contact the gel follows a ridge. The two images are paired for reconstruction.</desc>
+  <defs>
+    <pattern id="ruler" width="20" height="12" patternUnits="userSpaceOnUse">
+      <path d="M0 0v10 M10 0v5" stroke="#94a7a4" stroke-width="2"/>
+    </pattern>
+    <pattern id="fill" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(34)">
+      <path d="M0 0v9" stroke="#d99b7d" stroke-width="3"/>
+    </pattern>
+    <g id="joint">
+      <circle r="32" fill="#fffcf6" stroke="#193337" stroke-width="5"/>
+      <circle r="20" fill="#cbded8" stroke="#193337" stroke-width="3"/>
+      <circle r="7" fill="#183538"/>
+    </g>
+    <g id="camera">
+      <path d="M0 0H180V104H0Z" fill="#254246"/>
+      <rect x="30" y="12" width="120" height="18" rx="6" fill="#789a99"/>
+      <path d="M65 30H115L128 58H52Z" fill="#0b2428"/>
+      <rect x="49" y="52" width="82" height="10" rx="5" fill="#9ed4cb"/>
+      <path d="M90 62L168 105H12Z" fill="#69b1a6" opacity=".27"/>
+      <path d="M14 79L95 104H14Z" fill="#ed9266" opacity=".68"/>
+      <path d="M166 79L85 104H166Z" fill="#80b8ed" opacity=".72"/>
+      <circle cx="15" cy="80" r="6" fill="#fead84"/>
+      <circle cx="165" cy="80" r="6" fill="#9bcbff"/>
+      <path d="M0 0H180V104H0Z" stroke="#193337" stroke-width="4" fill="none"/>
+    </g>
+  </defs>
+  <rect width="1280" height="438" rx="14" fill="#f4f1e9"/>
+  <g fill="#193337" font-family="Arial, sans-serif">
+    <g font-size="22" font-weight="bold" letter-spacing="2">
+      <text x="42" y="49">01 / POSITION THE SENSOR</text>
+      <text x="727" y="49">02 / PAIR THE FRAMES</text>
+    </g>
+    <path d="M678 33V405" stroke="#b7c6c2" stroke-width="2"/>
+    <g stroke="#193337" stroke-width="5" stroke-linejoin="round">
+      <rect x="46" y="327" width="575" height="32" rx="5" fill="#254246"/>
+      <rect x="57" y="336" width="549" height="12" fill="url(#ruler)" stroke="none"/>
+      <path d="M105 326V303H293V326Z" fill="#88b2a9"/>
+      <path d="M124 303L140 263Q143 256 154 256H244Q255 256 258 263L275 303Z" fill="#fffcf6"/>
+      <path d="M169 253V207H228V253Z" fill="#acc6c0"/>
+      <path d="M197 212L307 110 485 202" fill="none" stroke-width="53" stroke-linecap="round"/>
+      <path d="M197 212L307 110 485 202" fill="none" stroke="#fffcf6" stroke-width="43" stroke-linecap="round"/>
+      <path d="M205 222L309 125 482 214" fill="none" stroke-width="5" stroke="#a8bfb9"/>
+      <use href="#joint" x="197" y="212"/><use href="#joint" x="307" y="110"/>
+      <rect x="466" y="187" width="49" height="58" fill="#fffcf6" rx="10"/>
+      <rect x="457" y="236" width="66" height="48" rx="6" fill="#254246"/>
+      <path d="M464 284H516V295H464Z" fill="#6bc3af" stroke-width="3"/>
+      <path d="M379 319Q421 283 457 294Q485 303 503 294Q548 286 586 319Z" fill="#eca27a" stroke="#aa532e" stroke-width="3"/>
+    </g>
+    <g font-size="23">
+      <text x="52" y="124">DexArm</text>
+      <text x="457" y="118">GelSight</text>
+      <text x="48" y="399">+ Left</text>
+      <text x="433" y="399">Home / 0 mm</text>
+    </g>
+    <path d="M144 117H189L224 150 M508 127H542V253H525 M391 391H143L154 382M143 391L154 400" fill="none" stroke="#567872" stroke-width="2.5"/>
+    <circle cx="608" cy="343" r="6" fill="#f49264"/>
+    <path d="M608 362V388H592" stroke="#b65832" fill="none" stroke-width="2"/>
+    <g font-size="24" font-weight="bold" text-anchor="middle">
+      <text x="846" y="108">Untouched</text>
+      <text x="1116" y="108">Contact</text>
+    </g>
+    <use href="#camera" x="756" y="134"/>
+    <use href="#camera" x="1026" y="134"/>
+    <g fill="#91d7c8" stroke="#1a6b64" stroke-width="3">
+      <path d="M756 239H936V281H756Z"/>
+      <path d="M1026 239H1206V281H1156Q1136 281 1124 264Q1116 250 1108 264Q1096 281 1076 281H1026Z"/>
+    </g>
+    <path d="M1010 321L1026 282H1076Q1096 282 1108 265Q1116 251 1124 265Q1136 282 1156 282H1206L1222 321Z" fill="url(#fill)" stroke="#b85b35" stroke-width="3"/>
+    <path d="M966 214H996 M981 199V229" stroke="#193337" stroke-width="4"/>
+    <text x="846" y="317" text-anchor="middle" font-size="23" fill="#17655d">Flat gel</text>
+    <text x="980" y="376" text-anchor="middle" font-size="24">The camera sees the gel change</text>
+    <text x="980" y="406" text-anchor="middle" font-size="24">as it presses against a ridge.</text>
+  </g>
+</svg>

@@ -49,3 +49,7 @@ sites/touch-landscapes/public/wrinkle-landscape/assets/
 sites/touch-landscapes/public/inspector/
 sites/touch-landscapes/public/evidence/
 !sites/touch-landscapes/public/demo.glb
+!docs/figures/crease.jpg
+!docs/figures/orbit.jpg
+!docs/figures/ground.jpg
+!docs/figures/profile.png
